@@ -1,0 +1,39 @@
+# rt-line.ru (раунд 42, 29.10.2026: перенос с vostok-tarif.store)
+DirectoryIndex index.html
+RewriteEngine on
+
+# www.rt-line.ru → rt-line.ru (путь и метки сохраняются). Адрес - целиком с https: Apache стоит за nginx и видит запрос как http
+RewriteCond %{HTTP_HOST} ^www\.rt-line\.ru$ [NC]
+RewriteRule ^(.*)$ https://rt-line.ru/$1 [R=301,L]
+
+# Раунд 42: защита от ботов (как на sim-t2.ru и vostok-tarif.ru) - HTML-страницы отдаёт guard/gate.php: бан-лист (403), визит
+# в журнал, та же страница с диска со вставкой защиты. Страницы городов и политику защищает сам PHP (guard/hook.php).
+# Откат: удалить два правила ниже.
+RewriteCond %{REQUEST_URI} !^/guard/
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteCond %{REQUEST_FILENAME}/index.html -f
+RewriteRule ^(.*/)?$ /guard/gate.php [L]
+# любой существующий .html (файлы подтверждения прав для Google и Яндекса - напрямую)
+RewriteCond %{REQUEST_URI} !^/guard/
+RewriteCond %{REQUEST_URI} !^/(google|yandex_)[0-9a-f]+\.html$
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule \.html?$ /guard/gate.php [L]
+
+# «Политика конфиденциальности» (cookie-баннер, подвал, согласия форм) - privacy.php; правило - до страниц городов
+RewriteRule ^privacy/?$ /privacy.php [L]
+
+# Страницы городов: /ekaterinburg, /berezovskii-kemerovskaya → city.php (список - data/cities.json)
+# Только если такого файла или каталога нет: /api/, /images/, *.php и прочее работают как обычно.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([a-z0-9-]{3,60})/?$ /city.php?slug=$1 [L,QSA]
+
+# Сжатие JSON (тарифы, списки НП); HTML Beget сжимает сам
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE application/json
+</IfModule>
+
+# Заявки, журналы и копии файлов - не наружу (сами заявки и журналы лежат вне public_html: ~/rt-line.ru/orders, logs)
+<FilesMatch "^(applications.*\.json|.*\.log|.*\.bak.*|.*\.py|.*\.xlsb?)$">
+    Require all denied
+</FilesMatch>
